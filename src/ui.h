@@ -45,6 +45,12 @@ void ui_dither(int on);
 /* The display geometry test pattern over the whole picture (DEBUG_UI). */
 void ui_geometry_pattern(void);
 
+/* DEBUG_UI: move the picture while the pattern shows (session only). */
+void ui_geometry_nudge(int dx, int dy);
+
+/* DEBUG_UI: display window = framebuffer height (0) or twice it (1). */
+void ui_geometry_dh(int doubled);
+
 /* Full-screen colour ramps for judging 16-bit banding (test builds). */
 void ui_color_ramps(void);
 

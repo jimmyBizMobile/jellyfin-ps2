@@ -32,6 +32,7 @@ IRX_DECL(ps2kbd_irx)
 IRX_DECL(bdm_irx)
 IRX_DECL(bdmfs_fatfs_irx)
 IRX_DECL(usbmass_bd_irx)
+IRX_DECL(ata_bd_irx)
 IRX_DECL(dev9_irx)
 IRX_DECL(netman_irx)
 IRX_DECL(smap_irx)
@@ -39,6 +40,7 @@ IRX_DECL(libsd_irx)
 IRX_DECL(audsrv_irx)
 
 static int  g_kbd = 0;
+static int  g_ata = 0;      /* the internal drive's driver stayed resident */
 static char g_failed[160] = "";
 
 static ModsProgress g_progress;
@@ -137,12 +139,31 @@ void mods_load(ModsProgress progress)
 		g_kbd = 1;
 	}
 
+	/*
+	 * DEV9 first: the network adapter's base driver, which both the
+	 * internal drive and the network sit on.
+	 */
+	load("dev9", dev9_irx, size_dev9_irx);
+
+	/*
+	 * The internal drive (v62), through BDM like USB storage, so an exFAT
+	 * drive appears as another massN: device - how OPL reads it, and how
+	 * settings.txt is found when jfps2 is launched from OPL's Apps list.
+	 * Most consoles have no internal drive (slims, fats without one): the
+	 * driver then finds nothing, which is not a failure worth showing.
+	 */
+	say("loading ata");
+	{
+		int ret = 0;
+		g_ata = SifExecModuleBuffer(ata_bd_irx, size_ata_bd_irx, 0, NULL, &ret) >= 0 &&
+		        ret != 1;
+	}
+
 #if SKIP_NETWORK
 	say("network skipped (SKIP_NETWORK=1)");
 	note_failure("network-skipped");
 #else
-	/* Exactly the sample's set and order: DEV9, NETMAN, then SMAP. */
-	load("dev9",   dev9_irx,   size_dev9_irx);
+	/* The sample's set and order: DEV9 (above), NETMAN, then SMAP. */
 	load("netman", netman_irx, size_netman_irx);
 	load("smap",   smap_irx,   size_smap_irx);
 #endif
@@ -153,6 +174,9 @@ void mods_load(ModsProgress progress)
 
 	g_progress = NULL;
 }
+
+/* Whether the internal drive's driver stayed resident (a drive answered). */
+int         mods_have_ata(void)      { return g_ata; }
 
 /* Whether a USB keyboard driver was loaded. */
 int         mods_have_keyboard(void) { return g_kbd; }

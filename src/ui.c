@@ -47,6 +47,79 @@ static void fix_progressive_geometry(void)
 	gsKit_set_display_offset(gs, 0, 0);
 }
 
+/*
+ * The HD modes' position, relative to gsKit's standard 1080i one (232/36).
+ * Measured with the geometry pattern on a Sony KD-HD900: the TV places HD
+ * pictures about 12 lines higher than that, hiding the top of the picture,
+ * in 1080i and 540p alike, so both start 22 units lower (the GS counts 2
+ * per line here) and 4 clocks earlier, 2 pixels left, for the picture to
+ * be centred: 228/58. Other TVs can differ by a few lines or pixels.
+ */
+#define GEOM_HD_DX  (-4)
+#define GEOM_HD_DY  22
+
+/*
+ * 540p vertical timing (SYNCV, a privileged GS register).
+ *
+ * Interlaced modes count it in half-lines per field, progressive modes in
+ * lines per frame - checked against the mode table of OPL's GSM: 480i adds
+ * up to 525 (one 262.5-line field), 1080i to 1,125 (one 562.5-line field),
+ * 720p to 750 (a whole frame). Turning 1080i's interlacing off without
+ * changing SYNCV therefore makes 1,125-line frames, 30 a second, which no
+ * TV locks onto (the picture rolls).
+ *
+ * 540p keeps 1080i's line rate (33.75 kHz, SYNCH untouched) and halves its
+ * vertical values: VS 5, VBPE 1, VBP 14, VDP 540, VFPE 0, VFP 3 - 563 lines
+ * per frame, 59.95 frames a second.
+ */
+#define GS_REG_SYNCV_ADDR  ((volatile u64 *)0x12000060)
+
+static u64 make_syncv(u64 vfp, u64 vfpe, u64 vbp, u64 vbpe, u64 vdp, u64 vs)
+{
+	return  (vfp  & 0x3FF)       |
+	       ((vfpe & 0x3FF) << 10) |
+	       ((vbp  & 0xFFF) << 20) |
+	       ((vbpe & 0x3FF) << 32) |
+	       ((vdp  & 0x7FF) << 42) |
+	       ((vs   & 0x3FF) << 53);
+}
+
+static void set_syncv_540p(void)
+{
+	*GS_REG_SYNCV_ADDR = make_syncv(3, 0, 14, 1, 540, 5);
+}
+
+/*
+ * 1080i and 540p geometry.
+ *
+ * 540p is the 1080i mode with interlacing off. gsKit's init forces SMODE2
+ * to interlaced frame mode whenever the mode is 1080i with GS_FRAME (its
+ * "fix 1080i frame mode"), whatever the Interlace setting - so until v63's
+ * last builds, "540p" was in fact 1080i. Writing SMODE2 again afterwards
+ * with INT = 0, and SYNCV with 540p's timing (above), makes the output
+ * progressive: 540 lines per frame, 60 times a second. The GS then counts
+ * the display window in plain lines - 540, with no line doubling - and the
+ * vertical start halves.
+ */
+static void fix_hd_geometry(void)
+{
+	if (disp->gs_mode != GS_MODE_DTV_1080I)
+		return;
+
+	gs->StartX += GEOM_HD_DX;
+	gs->StartY += GEOM_HD_DY;
+
+	if (gs->Interlace == GS_NONINTERLACED) {
+		GS_SET_SMODE2(0, 1, 0);        /* INT 0: progressive, after gsKit's fix */
+		set_syncv_540p();
+		gs->MagV   = 0;
+		gs->DH     = disp->fb_h;       /* 540 lines */
+		gs->StartY = gs->StartY / 2;
+	}
+
+	gsKit_set_display_offset(gs, 0, 0);
+}
+
 /* The GS's mode-dependent settings, from the current display profile. */
 static void gs_from_profile(void)
 {
@@ -82,6 +155,7 @@ void ui_init_video(void)
 
 	gsKit_init_screen(gs);
 	fix_progressive_geometry();
+	fix_hd_geometry();
 	gsKit_mode_switch(gs, GS_ONESHOT);
 
 	/* Standard source-over: Cs*As + Cd*(1-As). */
@@ -135,6 +209,7 @@ void ui_set_display(int id)
 	gs_from_profile();
 	gsKit_init_screen(gs);
 	fix_progressive_geometry();
+	fix_hd_geometry();
 	gsKit_mode_switch(gs, GS_ONESHOT);
 	gsKit_set_primalpha(gs, GS_SETREG_ALPHA(0, 1, 0, 1, 0), 0);
 
@@ -233,6 +308,32 @@ static float fb_text_w(const char *s)
  *     they are tall;
  *   - the GS values in use, to compare with what is seen.
  */
+/*
+ * Move the picture on the screen while the geometry pattern shows
+ * (DEBUG_UI): dx in GS clocks, dy in display lines as the GS counts them
+ * in this mode. For this session only - the values are read off the
+ * pattern and then set as the profile's defaults in the code.
+ */
+void ui_geometry_nudge(int dx, int dy)
+{
+	gs->StartX += dx;
+	gs->StartY += dy;
+	if (gs->StartY < 0) gs->StartY = 0;
+	if (gs->StartX < 0) gs->StartX = 0;
+	gsKit_set_display_offset(gs, 0, 0);
+}
+
+/*
+ * DEBUG_UI: switch the display window between the framebuffer's height and
+ * twice that, to see which one a mode's line counting needs (540p: 540 if
+ * the output is really progressive, 1080 if the GS still counts fields).
+ */
+void ui_geometry_dh(int doubled)
+{
+	gs->DH = disp->fb_h * (doubled ? 2 : 1);
+	gsKit_set_display_offset(gs, 0, 0);
+}
+
 void ui_geometry_pattern(void)
 {
 	const float W = disp->fb_w, H = disp->fb_h;
@@ -322,7 +423,7 @@ void ui_geometry_pattern(void)
 		         disp->psm == GS_PSM_CT16 ? "16-bit" : "32-bit");
 		snprintf(l2, sizeof(l2), "MAGH %d  MAGV %d  DW %d  DH %d",
 		         gs->MagH, gs->MagV, gs->DW, gs->DH);
-		snprintf(l3, sizeof(l3), "StartX %d  StartY %d   R2: back",
+		snprintf(l3, sizeof(l3), "StartX %d  StartY %d  arrows: move  L1/R1: DH  R2: back",
 		         gs->StartX, gs->StartY);
 
 		fb_text(W / 2 - fb_text_w(l1) / 2, ty, white, l1);

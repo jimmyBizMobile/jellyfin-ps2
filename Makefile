@@ -51,7 +51,7 @@ SRC_OBJS = src/main.o   \
 # Pad modules come from rom0 at runtime, not embedded.
 # The network needs exactly three: DEV9, NETMAN, SMAP. lwIP is EE-side.
 IRX_SRCS = usbd_irx.c ps2kbd_irx.c \
-           bdm_irx.c bdmfs_fatfs_irx.c usbmass_bd_irx.c \
+           bdm_irx.c bdmfs_fatfs_irx.c usbmass_bd_irx.c ata_bd_irx.c \
            dev9_irx.c netman_irx.c smap_irx.c \
            libsd_irx.c audsrv_irx.c
 
@@ -151,6 +151,8 @@ bdmfs_fatfs_irx.c: $(IRXDIR)/bdmfs_fatfs.irx
 	$(BIN2C) $< $@ bdmfs_fatfs_irx
 usbmass_bd_irx.c: $(IRXDIR)/usbmass_bd.irx
 	$(BIN2C) $< $@ usbmass_bd_irx
+ata_bd_irx.c: $(IRXDIR)/ata_bd.irx
+	$(BIN2C) $< $@ ata_bd_irx
 dev9_irx.c: $(IRX_DEV9)
 	$(BIN2C) $< $@ dev9_irx
 netman_irx.c: $(IRX_NETMAN)

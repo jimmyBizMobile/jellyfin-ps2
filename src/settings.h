@@ -12,7 +12,7 @@
  *   ip=192.168.50.90      static, or auto's fallback
  *   mask=255.255.255.0
  *   gateway=192.168.50.1
- *   video=480i            480i, 480p, 240p or 1080i (the others ask to confirm)
+ *   video=480i            480i, 480p, 240p, 1080i or 540p (the others ask to confirm)
  *   remote=auto           auto (DVD remote, built-in receiver) or off
  *   user=Name|id|token|device   one per signed-in user, written by the app
  *   end_margin_kb=32      for tuning how films end (see tuto.txt)
@@ -35,7 +35,7 @@ enum { NET_AUTO = 0, NET_DHCP, NET_STATIC };
 #define SETTINGS_MAX_USERS 8
 
 /* The display mode settings.txt asks for (video=). */
-enum { VIDEO_480I = 0, VIDEO_480P, VIDEO_240P, VIDEO_1080I };
+enum { VIDEO_480I = 0, VIDEO_480P, VIDEO_240P, VIDEO_1080I, VIDEO_540P };
 
 /* The DVD remote (remote=): auto reads the built-in receiver if the
  * console has one; off never touches it. */
@@ -70,6 +70,13 @@ extern Settings settings;
  * there takes the launcher's USB drivers with it until ours are loaded.
  */
 void settings_load(int argc, char **argv);
+
+/*
+ * Find settings.txt again after mods_load, on whichever massN: device
+ * holds it (USB stick or internal drive), reading it now if the first
+ * read failed. Then settings_path() is where saves go. See settings.c.
+ */
+void settings_relocate(void);
 
 /* Where the file is, and whether it was there. */
 const char *settings_path(void);

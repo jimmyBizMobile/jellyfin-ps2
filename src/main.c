@@ -101,6 +101,7 @@ static void choose_display(void)
 	case VIDEO_480P: id = DISPLAY_480P; break;
 	case VIDEO_240P: id = DISPLAY_240P; break;
 	case VIDEO_1080I: id = DISPLAY_1080I; break;
+	case VIDEO_540P:  id = DISPLAY_540P;  break;
 	default:         return;          /* 480i: nothing to do */
 	}
 
@@ -235,6 +236,11 @@ int main(int argc, char **argv)
 
 	mods_load(ui_boot);
 
+	/* settings.txt on whichever device holds it now (USB or the internal
+	 * drive), read now if the launcher left no driver to read it. */
+	settings_relocate();
+	jf_init();
+
 #if !SKIP_PAD
 	ui_boot("padInit");
 	pad_setup();
@@ -253,6 +259,11 @@ int main(int argc, char **argv)
 	jf_init();
 
 	mods_load(NULL);
+
+	/* settings.txt on whichever device holds it now (USB or the internal
+	 * drive), read now if the launcher left no driver to read it. */
+	settings_relocate();
+	jf_init();
 
 #if !SKIP_PAD
 	pad_setup();

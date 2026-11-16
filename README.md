@@ -96,6 +96,26 @@ turns the remote off.
 Give the console a couple of seconds after signing in before switching it
 off: that is when the sign-in is being saved to the stick.
 
+### From an internal drive with OPL
+
+On a fat PS2 with an internal drive formatted **exFAT** (read by OPL's BDM
+ATA support), jfps2 can live in OPL's Apps list:
+
+```
+APPS/
+  jfps2/
+    jellyfin-ps2.elf
+    title.cfg          title=Jellyfin PS2
+                       boot=jellyfin-ps2.elf
+    settings.txt       optional, as on a USB stick
+```
+
+`settings.txt` and the signed-in users are read and saved in that folder on
+the drive. jfps2 loads its own internal-drive driver at start-up and finds
+the folder again on whichever device holds it, so a USB stick plugged in at
+the same time does not get in the way. Drives in Sony's APA format (PSBBN,
+HDD-OSD) are not supported.
+
 ## If something goes wrong
 
 - **The screen goes black after the splash**: the TV cannot show the mode
@@ -311,7 +331,7 @@ gateway
     is right for a direct cable.
 
 video
-    480i, 480p, 240p or 1080i. Default: 480i.
+    480i, 480p, 240p, 1080i or 540p. Default: 480i.
     480p is sharper and does not flicker, but needs the PS2's
     component output - a YPbPr cable (green, blue, red plugs), or RGB
     with sync on green, depending on the cable and the console's video
@@ -335,6 +355,13 @@ video
     films fill it, 4:3 films get bars on the sides. The menus use the
     whole width: 5 posters per row on HOME, 10 per page in the library.
     It asks "Keep 1080i?" at start-up, like 480p.
+
+    540p (experimental) is 1080i sent progressively: the same 540 lines
+    on every refresh, at 1080i's line rate, so text and edges do not
+    shimmer. It is not a broadcast standard: many HD CRTs lock onto it
+    (they scan HD this way internally), many other screens will not. The
+    menus and films look as in 1080i. It asks "Keep 540p?" at start-up,
+    and goes back to 480i by itself if the screen shows nothing.
 
 remote
     auto or off. Default: auto.
@@ -393,7 +420,7 @@ Just above the button hints, a red line appears if a line in
 settings.txt could not be used, with its line number, for example:
 
     settings.txt: not an address (line 7)
-    settings.txt: video= must be 480i or 480p (line 9)
+    settings.txt: video= must be 480i, 480p, 240p, 1080i or 540p (line 9)
     settings.txt: network=static needs a valid ip= line
 
 Only the first problem is shown. Fix it, restart, and check again.
@@ -481,7 +508,7 @@ network=dhcp
 #   mask=255.255.255.0
 #   gateway=192.168.50.1
 
-# Video output: 480i, 480p, 240p or 1080i (480p/1080i need component)
+# Video output: 480i, 480p, 240p, 1080i or 540p (480p/1080i/540p need component)
 video=480i
 
 # DVD remote: auto (built-in IR receiver, if the console has one) or off

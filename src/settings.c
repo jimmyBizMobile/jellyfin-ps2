@@ -12,15 +12,18 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <strings.h>
 
 Settings settings;
 
 static void backup_path(char *out, int max);
+static void load_current(void);
 static int  read_file(const char *path, char *buf, int max);
 static int  write_file(const char *path, const char *data, int len);
 
 static char g_path[288];
+static char g_elf[288];        /* argv[0], to find the ELF's device again */
 static int  g_found;
 static int  g_ip_from_file;   /* a valid ip= line was read */
 static char g_notice[320];
@@ -196,7 +199,8 @@ static void apply(const char *key, char *val, int lineno)
 		else if (strcmp(val, "480p") == 0) settings.video_mode = VIDEO_480P;
 		else if (strcmp(val, "240p") == 0) settings.video_mode = VIDEO_240P;
 		else if (strcmp(val, "1080i") == 0) settings.video_mode = VIDEO_1080I;
-		else note("settings.txt: video= must be 480i, 480p, 240p or 1080i (%s)",
+		else if (strcmp(val, "540p")  == 0) settings.video_mode = VIDEO_540P;
+		else note("settings.txt: video= must be 480i, 480p, 240p, 1080i or 540p (%s)",
 		          where);
 		return;
 	}
@@ -277,7 +281,17 @@ void settings_load(int argc, char **argv)
 	g_ip_from_file = 0;
 
 	beside_elf(g_path, sizeof(g_path), argc, argv, "settings.txt");
+	snprintf(g_elf, sizeof(g_elf), "%s", (argc > 0 && argv[0]) ? argv[0] : "");
 
+	load_current();
+}
+
+/*
+ * Read and parse the settings file at g_path into 'settings' (already at
+ * their defaults), restoring it from settings.bak if it is empty.
+ */
+static void load_current(void)
+{
 	static char text[8192];
 	int n = read_file(g_path, text, sizeof(text));
 
@@ -725,4 +739,117 @@ int settings_remove_user(const char *name)
 	}
 
 	return rc;
+}
+
+/* ------------------------------------------------------------------ */
+/* Finding settings.txt again after the IOP reset (v62)               */
+/* ------------------------------------------------------------------ */
+
+/* Whether a file can be opened for reading. */
+static int exists(const char *path)
+{
+	FILE *f = fopen(path, "r");
+
+	if (!f)
+		return 0;
+	fclose(f);
+	return 1;
+}
+
+/* Wait about ms milliseconds, for devices still being recognised. */
+static void wait_ms(int ms)
+{
+	clock_t t0 = clock();
+
+	while ((clock() - t0) < (clock_t)((long long)CLOCKS_PER_SEC * ms / 1000))
+		;
+}
+
+/*
+ * Find settings.txt again once our own storage drivers are loaded.
+ *
+ * Launched from OPL, the read in settings_load fails: OPL resets the IOP
+ * before starting an app, so no storage driver is left at that point.
+ * And even when that read works (uLaunchELF from a USB stick), the device
+ * numbers can change once ours are loaded, with the internal drive
+ * (ata_bd) and USB both appearing as massN:. So the device part of the
+ * path is not trusted: the file is looked for at the same folder path
+ * (/APPS/jfps2/settings.txt) on each massN: device.
+ *
+ * Found: that device becomes the place to read and save, and if the
+ * first read had failed, the settings are read from it now. Not found
+ * but the ELF is there (a first start, no settings.txt yet): that device
+ * is where the first save will create it, even if another device has a
+ * copy of the folder: settings live next to the ELF. Devices can take a moment to appear (USB especially), so
+ * look again: up to about 1 s for a better match, 3 s if nothing yet.
+ */
+void settings_relocate(void)
+{
+	const char *rel = strchr(g_path, ':');
+	const char *elf = strchr(g_elf, ':');
+
+	if (!rel)
+		return;                        /* no device in the path: keep it */
+	rel++;
+
+	char cand[sizeof(g_path)];       /* the same size as g_path: copied whole */
+	int  found = -1, at_elf = -1, both = -1;
+
+	/*
+	 * Each device: does it hold settings.txt, the ELF, or both? The one
+	 * with both is where the app was launched from, so it wins - a stick
+	 * plugged in at the same time with its own copy of the folder does
+	 * not take over the drive's settings. Then any device with a
+	 * settings.txt, then any with the ELF (a first start).
+	 */
+	for (int tries = 0; tries < 15; tries++) {
+		if (tries)
+			wait_ms(200);
+
+		for (int dev = 0; dev < 4; dev++) {
+			int has_set, has_elf = 0;
+
+			snprintf(cand, sizeof(cand), "mass%d:%s", dev, rel);
+			has_set = exists(cand);
+
+			if (elf) {
+				snprintf(cand, sizeof(cand), "mass%d:%s", dev, elf + 1);
+				has_elf = exists(cand);
+			}
+
+			if (has_set && has_elf && both < 0) both   = dev;
+			if (has_set && found < 0)           found  = dev;
+			if (has_elf && at_elf < 0)          at_elf = dev;
+		}
+
+		if (both >= 0)
+			break;                     /* the launch device: done */
+
+		/* Only a partial match so far: give a slower device (USB is
+		 * recognised after the drive) about a second to appear. */
+		if ((found >= 0 || at_elf >= 0) && tries >= 4)
+			break;
+	}
+
+	/*
+	 * Settings live next to the ELF: the device with both, else the one
+	 * with the ELF (a first start there, even if another device has a
+	 * copy of the folder), else - the ELF on no massN: device, as when
+	 * launched over the network - any device with a settings.txt.
+	 */
+	int dev = both >= 0 ? both : at_elf >= 0 ? at_elf : found;
+	int has = both >= 0 || (at_elf < 0 && found >= 0);
+
+	if (dev < 0)
+		return;                        /* nowhere better: keep the path */
+
+	snprintf(cand, sizeof(cand), "mass%d:%s", dev, rel);
+	memcpy(g_path, cand, sizeof(g_path));
+
+	if (has && !g_found) {
+		defaults();
+		g_notice[0]    = '\0';
+		g_ip_from_file = 0;
+		load_current();
+	}
 }

@@ -350,7 +350,7 @@ void app_frame(u32 pressed, u32 held)
 	/*
 	 * The geometry test pattern (ui.h), development builds only: R2 shows
 	 * and hides it on any screen but video and the busy screen; while it
-	 * shows, only R2 does anything.
+	 * shows, only R2 and the arrows (which move the picture) do anything.
 	 */
 	static int geometry;
 
@@ -358,6 +358,16 @@ void app_frame(u32 pressed, u32 held)
 		geometry = !geometry;
 
 	if (geometry && g_screen != SCR_VIDEO) {
+		/* The arrows move the picture: one line up or down, about two
+		 * pixels left or right, to find the right position for a mode. */
+		if (pressed & PAD_UP)    ui_geometry_nudge(0, -2);
+		if (pressed & PAD_DOWN)  ui_geometry_nudge(0,  2);
+		if (pressed & PAD_LEFT)  ui_geometry_nudge(-4, 0);
+		if (pressed & PAD_RIGHT) ui_geometry_nudge( 4, 0);
+		/* L1/R1: the window at the framebuffer's height, or twice it. */
+		if (pressed & PAD_L1)    ui_geometry_dh(0);
+		if (pressed & PAD_R1)    ui_geometry_dh(1);
+
 		g_scroll_direction = 0;
 		ui_begin();
 		ui_geometry_pattern();

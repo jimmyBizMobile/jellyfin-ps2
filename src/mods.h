@@ -14,6 +14,8 @@ typedef void (*ModsProgress)(const char *msg);
 void mods_load(ModsProgress progress);
 
 int mods_have_keyboard(void);
+/* Whether the internal drive's driver stayed resident. */
+int mods_have_ata(void);
 
 /* "" when everything loaded, else a space-separated list of failures. */
 const char *mods_failures(void);

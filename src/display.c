@@ -1,11 +1,8 @@
 /*
  * The display profiles; see display.h.
  *
- * Planned entries, not active - each is added, with its values checked on
- * hardware, in the version that makes it work:
- *
- *   540p (later, optional): the 1080i framebuffer and layout, with the
- *                1080i timing made progressive.
+ * 540p (v63, experimental): the 1080i framebuffer and layout, with the
+ * 1080i timing made progressive.
  */
 
 #include "display.h"
@@ -120,6 +117,36 @@ static const DisplayProfile g_profiles[DISPLAY_COUNT] = {
 		.dither             = 1,
 		.gs_mode            = GS_MODE_DTV_1080I,
 		.interlace          = GS_INTERLACED,
+		.field              = GS_FRAME,
+		.screen_shape_milli = 1778,
+		.pixel_shape_milli  = 1000,
+		.video_box_w        = VIDEO_MAX_W,
+		.video_box_h        = VIDEO_MAX_H,
+		.video_bitrate      = VIDEO_BITRATE,
+		.layout             = LAYOUT_WIDE,
+	},
+
+	/*
+	 * 540p (v63, experimental): 1080i with the GS's non-interlaced flag,
+	 * the way 240p is NTSC without it - the same 540 lines on every
+	 * refresh, at 1080i's line rate (33.75 kHz), 60 times a second. No
+	 * half-line offset between fields, so no interlace shimmer. Not a
+	 * broadcast standard: many HD CRTs scan this way internally and lock
+	 * onto it, others will not, hence the confirmation. Everything else is
+	 * 1080i's: framebuffer, colour, layout and video requests. The display
+	 * geometry is adjusted for a progressive frame in ui.c.
+	 */
+	[DISPLAY_540P] = {
+		.name               = "540p",
+		.canvas_w           = 960,
+		.canvas_h           = 504,
+		.fb_w               = 960,
+		.fb_h               = 540,
+		.safe_y0            = 18,
+		.psm                = GS_PSM_CT16,
+		.dither             = 1,
+		.gs_mode            = GS_MODE_DTV_1080I,
+		.interlace          = GS_NONINTERLACED,
 		.field              = GS_FRAME,
 		.screen_shape_milli = 1778,
 		.pixel_shape_milli  = 1000,
